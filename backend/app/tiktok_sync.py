@@ -4,12 +4,11 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 from .config import settings, settings_for_shop
 from .db import SessionLocal
-from .models import AmazonAccount, Order, TikTokOrder, TikTokShop
-from .tiktok import TikTokClient, epoch_dt, money, parse_amazon_order_id, refresh_access_token
+from .models import TikTokOrder, TikTokShop
+from .tiktok import TikTokClient, epoch_dt, money, parse_amazon_order_id, parse_tiktok_note_price, refresh_access_token
 
 CANCELLED_STATUSES = {"CANCELLED", "CANCELED"}
 REFUND_MARKERS = {"REFUNDED", "RETURNED", "RETURN_COMPLETED", "REFUND_COMPLETED"}
@@ -108,19 +107,6 @@ def _finance_amount(tx: dict | None):
         prefer_nonzero=True,
     )
     return estimated, settled, abs(refund) if refund is not None else None
-
-
-def _find_amazon_order(db, shop_slug: str, amazon_order_id: str | None):
-    if not amazon_order_id:
-        return None
-    stmt = (
-        select(Order)
-        .join(AmazonAccount)
-        .where(Order.amazon_order_id == amazon_order_id)
-        .options(selectinload(Order.items), selectinload(Order.account))
-    )
-    same_account = db.scalar(stmt.where(AmazonAccount.slug == shop_slug))
-    return same_account or db.scalar(stmt)
 
 
 def _ensure_shop(db, config=None) -> TikTokShop:
@@ -230,7 +216,7 @@ def sync_tiktok_orders(shop_slug: str | None = None) -> dict:
             note = _note(raw)
             amazon_ref = parse_amazon_order_id(note)
             product_name, quantity = _line_summary(raw)
-            amazon = _find_amazon_order(db, shop.slug, amazon_ref)
+            note_complete = amazon_ref is not None and parse_tiktok_note_price(note) is not None
 
             tx = finance.get(tiktok_id)
             if not tx:
@@ -243,7 +229,7 @@ def sync_tiktok_orders(shop_slug: str | None = None) -> dict:
             status = str(raw.get("status") or row.status or "UNKNOWN")
             row.status = status
             row.amazon_order_id_ref = amazon_ref
-            row.amazon_order_db_id = amazon.id if amazon else None
+            row.amazon_order_db_id = None
             row.create_time = epoch_dt(raw.get("create_time") or raw.get("created_time")) or row.create_time
             row.update_time = epoch_dt(raw.get("update_time") or raw.get("updated_time")) or now
             row.currency = ((raw.get("payment") or {}).get("currency") or (tx or {}).get("currency") or "GBP")[:3]
@@ -273,7 +259,7 @@ def sync_tiktok_orders(shop_slug: str | None = None) -> dict:
                 created += 1
             else:
                 updated += 1
-            if amazon:
+            if note_complete:
                 matched += 1
             else:
                 unmatched += 1
