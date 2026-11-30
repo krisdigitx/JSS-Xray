@@ -38,7 +38,7 @@ postgresql:
     storageClass: ""
 
 gmailSync:
-  enabled: true
+  enabled: false
   successfulJobsHistoryLimit: 2
   failedJobsHistoryLimit: 2
   schedule: "*/30 * * * *"

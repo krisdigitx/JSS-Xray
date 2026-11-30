@@ -106,7 +106,7 @@ export default function Home() {
 
     <section className="summary-grid">
       <div className="metric"><small>TikTok orders</small><strong>{aggregate.orders}</strong><span>{aggregate.matched} matched</span></div>
-      <div className={`metric ${aggregate.unmatched>0?"warn":""}`}><small>Needs attention</small><strong>{aggregate.unmatched}</strong><span>Unmatched Amazon orders</span></div>
+      <div className={`metric ${aggregate.unmatched>0?"warn":""}`}><small>Needs attention</small><strong>{aggregate.unmatched}</strong><span>Missing order ID or price in note</span></div>
       <div className="metric"><small>Customer paid</small><strong>{money(aggregate.customerPaid)}</strong><span>Total TikTok sales</span></div>
       <div className="metric"><small>Estimated earnings</small><strong>{money(aggregate.earnings)}</strong><span>After TikTok fees</span></div>
       <div className="metric"><small>Amazon cost</small><strong>{money(aggregate.cost)}</strong></div>
@@ -166,7 +166,7 @@ export default function Home() {
             <input type="date" aria-label="Order date to" aria-describedby="order-date-help" value={dateTo} min={dateFrom || undefined} max="9999-12-30" onChange={e=>changeDates(dateFrom,e.target.value)} disabled={loading}/>
           </label>
           <button className="attention" onClick={()=>changeDates("","")} disabled={loading || (!dateFrom && !dateTo)}>Clear dates</button>
-          <button className={attentionOnly?"attention active":"attention"} onClick={toggleAttention} aria-pressed={attentionOnly} disabled={loading} title="Orders without an Amazon match">{attentionOnly?"Showing attention only":"Show attention"}</button>
+          <button className={attentionOnly?"attention active":"attention"} onClick={toggleAttention} aria-pressed={attentionOnly} disabled={loading} title="Orders missing an Amazon order ID or price in the TikTok note">{attentionOnly?"Showing attention only":"Show attention"}</button>
         </div>
         <small id="order-date-help">Order dates · UK time · includes both dates</small>
         <form className="search order-search" onSubmit={submitSearch}>
@@ -185,7 +185,7 @@ export default function Home() {
           <div><small>Estimated earnings</small><strong>{money(o.display_earnings)}</strong><em>{o.earnings_source==="settled"?"Settled":"Estimated"}</em></div>
           <div><small>Amazon purchase cost</small><strong>{money(o.purchase_cost)}</strong></div>
           <div><small>Estimated profit</small><strong className={Number(o.estimated_profit)<0?"bad":"good"}>{money(o.estimated_profit)}</strong></div>
-          <div><small>Amazon match</small>{o.matched?<><strong>{o.amazon_order.amazon_order_id}</strong><em>{o.amazon_order.account.name}</em></>:<><strong className="bad">Needs attention</strong><em>{o.amazon_order_id_ref ? `Reference: ${o.amazon_order_id_ref}` : "No Amazon order ID found in note"}</em></>}</div>
+          <div><small>Amazon order from note</small><strong>{o.amazon_order_id_ref || "Missing order ID"}</strong><em className={o.matched?"":"bad"}>{o.matched ? "Order ID and price recorded" : o.amazon_order_id_ref ? "Add Price: £0.00 to the note with the actual purchase cost" : "Add the Amazon order ID to the note"}</em></div>
           <div><small>Refund</small><strong>{money(o.refund_amount)}</strong></div>
           <div><small>Quantity</small><strong>{o.quantity || 1}</strong></div>
         </div>

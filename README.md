@@ -2,14 +2,14 @@
 
 Self-hosted Amazon.co.uk order search application.
 
-It reads Amazon.co.uk transactional emails from Gmail using the Gmail API, parses order and delivery events, stores them in PostgreSQL, and exposes a searchable web UI.
+It reads TikTok Shop orders and their seller notes, extracts Amazon order IDs and purchase costs, and displays profitability in a searchable web UI. Gmail scanning is disabled.
 
 ## Repository responsibilities
 
 This repository owns:
 - FastAPI backend
 - Amazon.co.uk email parser
-- Gmail read-only ingestion
+- TikTok order and seller-note ingestion
 - PostgreSQL schema/models
 - React/Next.js frontend
 - Docker images
@@ -42,9 +42,9 @@ Create these in **Settings -> Secrets and variables -> Actions**:
 
 Use a Docker Hub access token, not your Docker Hub password.
 
-## Gmail OAuth
+## Legacy Gmail OAuth
 
-The runtime requires Gmail read-only OAuth credentials:
+Gmail scanning is retired; these credentials are no longer required. The following setup is retained for historical reference:
 
 - `GMAIL_CLIENT_ID`
 - `GMAIL_CLIENT_SECRET`
@@ -153,37 +153,20 @@ The Kubernetes secret named by `existingSecret` must contain:
 
 ```text
 POSTGRES_PASSWORD
-GMAIL_CLIENT_ID
-GMAIL_CLIENT_SECRET
-GMAIL_REFRESH_TOKEN
 ```
 
 The chart constructs `DATABASE_URL` internally.
 
 ## Gmail sync
 
-A Kubernetes CronJob runs the same backend image with:
-
-```bash
-python -m app.sync
-```
-
-The default schedule is every 30 minutes.
-
-The importer searches trusted Amazon.co.uk transactional senders and processes:
-- Ordered
-- Dispatched
-- Out for delivery
-- Delivered
-- Cancelled/Canceled
-- Refund/Refunded
-- Return/Returned
-
-Gmail message IDs are stored to make ingestion idempotent.
+Gmail scanning is disabled. Both Helm values files set `gmailSync.enabled: false`,
+so ArgoCD removes the scheduled Gmail jobs on deployment. The legacy
+`python -m app.sync` command returns a disabled status without contacting Gmail,
+and `POST /api/sync` returns HTTP 410. Existing imported records are preserved.
+Use the TikTok sync button or scheduled TikTok jobs instead.
 
 ## Security
 
-- Gmail permission is read-only.
 - Do not put OAuth credentials in Git.
 - Do not expose PostgreSQL outside the cluster.
 - Keep the UI on LAN until authentication is added.
@@ -192,11 +175,11 @@ Gmail message IDs are stored to make ingestion idempotent.
 
 ## TikTok Shop + Amazon profitability (v2)
 
-JSS XRay can now reconcile TikTok Shop orders with Amazon purchases. The TikTok order note is inspected for an Amazon order ID in the form `123-1234567-1234567`; the matching Amazon purchase cost uses the Gmail price when nonzero, otherwise the explicit `Price:` from the TikTok seller note. The note price is the whole-order cost and is not multiplied by quantity. TikTok finance APIs provide estimated or settled earnings, so estimated profit is `TikTok earnings - effective Amazon purchase cost`.
+JSS XRay can now reconcile TikTok Shop orders with Amazon purchases. The TikTok order note is inspected for an Amazon order ID in the form `123-1234567-1234567`; the Amazon purchase cost comes exclusively from the explicit `Price:` in the TikTok seller note. The note price is the whole-order cost and is not multiplied by quantity. TikTok finance APIs provide estimated or settled earnings, so estimated profit is `TikTok earnings - effective Amazon purchase cost`.
 
 The first enabled TikTok integration is **Polaris Zone**. Configure the Kubernetes secret `jss-xray-tiktok-polaris-zone` with `TIKTOK_APP_KEY`, `TIKTOK_APP_SECRET`, and either an existing access/refresh token pair or complete the seller OAuth callback at `/api/tiktok/oauth/callback`. `TIKTOK_SHOP_CIPHER` is optional. OAuth requires `TIKTOK_OAUTH_STATE`. The Helm chart runs TikTok sync every 15 minutes by default.
 
-Dashboard features include matched and unmatched TikTok orders, TikTok estimated/settled earnings, Gmail-derived Amazon purchase cost, estimated profit, monthly totals, refunds/cancellations, and per-shop last synchronization status.
+Dashboard features include matched and unmatched TikTok orders, TikTok estimated/settled earnings, note-derived Amazon purchase cost, estimated profit, monthly totals, refunds/cancellations, and per-shop last synchronization status.
 
 Required TikTok scopes for the full view are seller authorization information, seller order information, and seller finance information.
 
@@ -245,3 +228,16 @@ These configured states are reusable routing secrets, not expiring, single-use
 OAuth sessions; rotate a shop's state after authorization for stricter replay
 protection. Deploy the updated API and configure the states before retrying
 Tauri Royale authorization.
+
+### Required seller note format
+
+```text
+Order # 123-1234567-1234567
+Price: £12.50
+```
+
+The price is the total Amazon purchase cost for this TikTok order, not a unit
+price. Existing Gmail prices are ignored. An order needs attention when its
+note is missing a valid Amazon order ID or an explicit price. Changes to notes
+are picked up when TikTok returns the order on a subsequent sync. Previously
+stored notes are used immediately without importing Gmail history again.

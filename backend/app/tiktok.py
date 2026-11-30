@@ -23,8 +23,7 @@ def parse_amazon_order_id(text: str | None) -> str | None:
 def parse_tiktok_note_price(text: str | None) -> Decimal | None:
     """Parse the explicit `Price:` value from a TikTok seller note.
 
-    This is an order-level purchase-cost fallback when Gmail has no nonzero
-    price. It is not a unit price and must not be multiplied by quantity.
+    This is the order-level purchase cost. It must not be multiplied by quantity.
     """
     if not text:
         return None

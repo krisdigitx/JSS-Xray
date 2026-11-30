@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -12,13 +14,18 @@ from app.models import AmazonAccount, Order, TikTokOrder, TikTokShop
 @pytest.fixture
 def client():
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
+    with engine.connect() as conn:
+        def substring(value, pattern):
+            match = re.search(pattern, value or "")
+            return match.group(1) if match else None
+        conn.connection.driver_connection.create_function("substring", 2, substring)
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         shop = TikTokShop(slug='polaris-zone', name='Polaris Zone')
         other = TikTokShop(slug='other', name='Other')
         amazon = Order(account=AmazonAccount(slug='polaris-zone', name='Polaris Zone'), amazon_order_id='123-1234567-1234567')
         for status in ['AWAITING_SHIPMENT', 'AWAITING_COLLECTION', 'TO_SHIP', 'READY_TO_SHIP', 'IN_TRANSIT', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'CANCELED']:
-            db.add(TikTokOrder(shop=shop, tiktok_order_id=status, status=status, product_name='Snack', amazon_order=amazon if status == 'DELIVERED' else None))
+            db.add(TikTokOrder(shop=shop, tiktok_order_id=status, status=status, product_name='Snack', seller_note='Order # 123-1234567-1234567\nPrice: £12.50' if status == 'DELIVERED' else None, amazon_order=amazon if status == 'DELIVERED' else None))
         db.add(TikTokOrder(shop=other, tiktok_order_id='other', status='COMPLETED', product_name='Snack'))
         db.commit()
         def override_db():

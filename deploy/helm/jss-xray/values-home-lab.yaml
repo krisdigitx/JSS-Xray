@@ -46,7 +46,7 @@ postgresql:
     storageClass: local-path
 
 gmailSync:
-  enabled: true
+  enabled: false
   successfulJobsHistoryLimit: 2
   failedJobsHistoryLimit: 2
   schedule: "*/30 * * * *"
